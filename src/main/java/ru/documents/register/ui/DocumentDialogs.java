@@ -3,8 +3,7 @@ package ru.documents.register.ui;
 import ru.documents.register.document.Document;
 import ru.documents.register.document.DocumentField;
 import ru.documents.register.document.DocumentType;
-import ru.documents.register.document.persistence.StoredDocument;
-import ru.documents.register.document.DocumentInput;
+import ru.documents.register.document.StoredDocument;
 import ru.documents.register.document.service.DocumentService;
 
 import javax.swing.*;
@@ -34,7 +33,7 @@ final class DocumentDialogs {
             input.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(Theme.LINE),
                     BorderFactory.createEmptyBorder(8, 10, 8, 10)));
             if (field == DocumentField.DATE) {
-                input.setText(LocalDate.now().format(Document.DISPLAY_DATE));
+                input.setText(DocumentPresentation.date(LocalDate.now()));
                 input.setToolTipText("ДД.ММ.ГГГГ");
             }
             var label = Theme.label(field.label(), 13, Font.BOLD, Theme.INK);
@@ -73,12 +72,6 @@ final class DocumentDialogs {
         create.addActionListener(event -> {
             var input = new EnumMap<DocumentField, String>(DocumentField.class);
             fields.forEach((field, component) -> input.put(field, component.getText()));
-            try {
-                DocumentInput.parse(type, input);
-            } catch (IllegalArgumentException ex) {
-                error.setText(ex.getMessage());
-                return;
-            }
             error.setText("Добавляем документ…");
             create.setEnabled(false);
             cancel.setEnabled(false);
@@ -93,7 +86,7 @@ final class DocumentDialogs {
                 cancel.setEnabled(true);
                 fields.values().forEach(field -> field.setEnabled(true));
                 dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-            });
+            }, error::setText);
         });
 
         show(dialog, body, create, () -> {
@@ -106,12 +99,12 @@ final class DocumentDialogs {
     static void view(JFrame owner, Document document) {
         var dialog = new JDialog(owner, "Просмотр документа", true);
         var body = body();
-        String caption = "От %s, № %s".formatted(document.header().date().format(Document.DISPLAY_DATE),
+        String caption = "От %s, № %s".formatted(DocumentPresentation.date(document.header().date()),
                 document.header().number());
         var title = heading(document.type().label(), caption);
         body.add(title, BorderLayout.NORTH);
 
-        var memo = new JTextArea(document.memo());
+        var memo = new JTextArea(DocumentPresentation.memo(document));
         memo.getAccessibleContext().setAccessibleName("Реквизиты документа");
         memo.setEditable(false);
         memo.setCaretPosition(0);

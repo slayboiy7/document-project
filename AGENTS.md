@@ -4,8 +4,9 @@
 
 ## Структура
 
-- `src/main/java/ru/documents/register/document` — модель и реквизиты документов. `service` выполняет операции реестра, `persistence` работает с PostgreSQL, `transfer` читает и пишет один документ в файл.
+- `src/main/java/ru/documents/register/document` — модель и реквизиты документов. `service` выполняет операции реестра через интерфейсы хранилища и файлов. Реализации находятся в `persistence` и `transfer`.
 - `src/main/java/ru/documents/register/ui` — окна Swing, отображение и привязка действий к сервису. Изменяйте компоненты Swing на EDT.
+- `src/main/java/ru/documents/register/exception` — общий обработчик ошибок запуска, событий Swing и фоновых задач.
 - `src/test/java` — unit-тесты и интеграционные сценарии с отдельными временными файлами и БД.
 
 Запустите локальную БД через `docker compose up -d --wait db`, затем собирайте и проверяйте проект из корня командой `./mvnw --batch-mode --no-transfer-progress clean verify`. Команда запуска и конфигурация есть в [README.md](README.md). При изменении интерфейса пройдите затронутый сценарий с отдельной базой. При изменении формата переноса сохраните чтение уже выпущенных файлов или реализуйте переход. Проверяйте `git diff --check`.

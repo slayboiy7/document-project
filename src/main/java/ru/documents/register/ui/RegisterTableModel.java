@@ -1,7 +1,7 @@
 package ru.documents.register.ui;
 
 import ru.documents.register.document.DocumentField;
-import ru.documents.register.document.persistence.StoredDocument;
+import ru.documents.register.document.StoredDocument;
 
 import javax.swing.table.AbstractTableModel;
 import java.util.ArrayList;
@@ -71,9 +71,9 @@ final class RegisterTableModel extends AbstractTableModel {
         var entry = rows.get(row);
         return switch (column) {
             case 0 -> checked.contains(entry.id());
-            case 1 -> entry.document().name();
+            case 1 -> DocumentPresentation.name(entry.document());
             case 2 -> entry.document().header().user();
-            case 3 -> entry.document().displayValue(DocumentField.AMOUNT);
+            case 3 -> DocumentPresentation.value(entry.document(), DocumentField.AMOUNT);
             default -> throw new IndexOutOfBoundsException(column);
         };
     }

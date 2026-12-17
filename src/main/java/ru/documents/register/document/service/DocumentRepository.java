@@ -1,6 +1,7 @@
-package ru.documents.register.document.persistence;
+package ru.documents.register.document.service;
 
 import ru.documents.register.document.Document;
+import ru.documents.register.document.StoredDocument;
 
 import java.util.List;
 import java.util.Optional;

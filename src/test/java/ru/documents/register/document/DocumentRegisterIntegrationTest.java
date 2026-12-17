@@ -1,13 +1,15 @@
 package ru.documents.register.document;
 
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import ru.documents.register.document.persistence.JdbcDocumentRepository;
-import ru.documents.register.document.persistence.StoredDocument;
+import ru.documents.register.document.persistence.HibernateConfiguration;
+import ru.documents.register.document.persistence.HibernateDocumentRepository;
+import ru.documents.register.document.StoredDocument;
 import ru.documents.register.document.service.DocumentService;
 import ru.documents.register.document.transfer.DocumentTextFile;
 
@@ -16,8 +18,10 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -38,6 +42,7 @@ class DocumentRegisterIntegrationTest {
     Path workspace;
 
     private String schema;
+    private final List<SessionFactory> sessionFactories = new ArrayList<>();
 
     @BeforeEach
     void createIsolatedSchema() throws SQLException {
@@ -51,6 +56,7 @@ class DocumentRegisterIntegrationTest {
 
     @AfterEach
     void dropIsolatedSchema() throws SQLException {
+        sessionFactories.forEach(SessionFactory::close);
         if (schema == null) {
             return;
         }
@@ -116,10 +122,80 @@ class DocumentRegisterIntegrationTest {
         assertEquals(List.of(payment.id()), ids(openRegister()));
     }
 
+    @Test
+    void createsTableWithDocumentConstraintsOnAnEmptySchema() throws SQLException {
+        var service = openRegister();
+        assertTrue(service.list().isEmpty());
+
+        try (var connection = scopedConnection(); var statement = connection.createStatement()) {
+            var failure = assertThrows(SQLException.class, () -> statement.executeUpdate("""
+                    INSERT INTO documents (kind, number_text, document_date, author_name, amount)
+                    VALUES ('PAYMENT', 'bad', DATE '2026-12-17', 'Оператор', 1)
+                    """));
+            assertEquals("23514", failure.getSQLState());
+            assertTrue(failure.getMessage().contains("documents_fields_match_kind"));
+        }
+
+        assertTrue(service.list().isEmpty());
+    }
+
+    @Test
+    void opensLegacyTableWithoutRewritingItsDataOrIdentity() throws IOException, SQLException {
+        long legacyId;
+        String legacyAmount = "123456789012345678901234567890.000000000000000000123";
+        try (var ddl = getClass().getResourceAsStream("/legacy-documents.sql");
+             var connection = scopedConnection();
+             var statement = connection.createStatement()) {
+            assertNotNull(ddl);
+            statement.execute(new String(ddl.readAllBytes(), StandardCharsets.UTF_8));
+            statement.execute("ALTER TABLE documents ALTER COLUMN id RESTART WITH 42");
+            try (var insert = connection.prepareStatement("""
+                    INSERT INTO documents (kind, number_text, document_date, author_name, amount, employee)
+                    VALUES ('PAYMENT', 'старый-42', DATE '2026-12-17', 'Оператор', ?, 'Сотрудник')
+                    RETURNING id
+                    """)) {
+                insert.setBigDecimal(1, new BigDecimal(legacyAmount));
+                try (var result = insert.executeQuery()) {
+                    assertTrue(result.next());
+                    legacyId = result.getLong("id");
+                }
+            }
+        }
+
+        var service = openRegister();
+        var legacy = service.list().getFirst();
+        assertEquals(42L, legacyId);
+        assertEquals(legacyId, legacy.id());
+        assertEquals("старый-42", legacy.document().header().number());
+        assertEquals(new BigDecimal(legacyAmount), legacy.document().header().amount());
+
+        var added = service.create(INVOICE, DocumentSamples.values(INVOICE));
+        assertEquals(43L, added.id());
+        assertEquals(List.of(legacyId, added.id()), ids(service));
+
+        try (var connection = scopedConnection(); var statement = connection.createStatement();
+             var row = statement.executeQuery("""
+                     SELECT identity_generation FROM information_schema.columns
+                     WHERE table_schema = current_schema() AND table_name = 'documents' AND column_name = 'id'
+                     """)) {
+            assertTrue(row.next());
+            assertEquals("ALWAYS", row.getString(1));
+        }
+    }
+
     private DocumentService openRegister() {
+        var sessions = HibernateConfiguration.createSessionFactory(scopedUrl(), DB_USER, DB_PASSWORD);
+        sessionFactories.add(sessions);
+        return new DocumentService(new HibernateDocumentRepository(sessions), new DocumentTextFile());
+    }
+
+    private Connection scopedConnection() throws SQLException {
+        return DriverManager.getConnection(scopedUrl(), DB_USER, DB_PASSWORD);
+    }
+
+    private String scopedUrl() {
         String separator = DB_URL.contains("?") ? "&" : "?";
-        String scopedUrl = DB_URL + separator + "currentSchema=" + schema;
-        return new DocumentService(new JdbcDocumentRepository(scopedUrl, DB_USER, DB_PASSWORD), new DocumentTextFile());
+        return DB_URL + separator + "currentSchema=" + schema;
     }
 
     private static List<Long> ids(DocumentService service) {
@@ -128,7 +204,6 @@ class DocumentRegisterIntegrationTest {
 
     private static void assertDocumentProperties(Document expected, Document actual) {
         assertEquals(expected.type(), actual.type());
-        assertEquals(expected.name(), actual.name());
         for (DocumentField field : DocumentSamples.fields(expected.type())) {
             if (expected.value(field) instanceof BigDecimal expectedNumber) {
                 BigDecimal actualNumber = assertInstanceOf(BigDecimal.class, actual.value(field));
@@ -137,6 +212,5 @@ class DocumentRegisterIntegrationTest {
                 assertEquals(expected.value(field), actual.value(field), field.name());
             }
         }
-        assertEquals(expected.memo(), actual.memo());
     }
 }

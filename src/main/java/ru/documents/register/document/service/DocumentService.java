@@ -3,9 +3,7 @@ package ru.documents.register.document.service;
 import ru.documents.register.document.DocumentField;
 import ru.documents.register.document.DocumentInput;
 import ru.documents.register.document.DocumentType;
-import ru.documents.register.document.persistence.DocumentRepository;
-import ru.documents.register.document.persistence.StoredDocument;
-import ru.documents.register.document.transfer.DocumentTextFile;
+import ru.documents.register.document.StoredDocument;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -16,9 +14,9 @@ import java.util.Set;
 
 public final class DocumentService {
     private final DocumentRepository documents;
-    private final DocumentTextFile textFiles;
+    private final DocumentFile textFiles;
 
-    public DocumentService(DocumentRepository documents, DocumentTextFile textFiles) {
+    public DocumentService(DocumentRepository documents, DocumentFile textFiles) {
         this.documents = documents;
         this.textFiles = textFiles;
     }

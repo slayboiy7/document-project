@@ -33,3 +33,4 @@ bin/
 target/
 .idea/
 .env
+/application.properties

@@ -14,7 +14,9 @@ java -jar target/documents-register.jar
 
 В Windows запустите `mvnw.cmd` вместо `./mvnw`. В IntelliJ откройте `pom.xml` как Maven-проект и запустите `ru.documents.register.DocumentsApplication` после запуска БД.
 
-PostgreSQL 17 запускается в Docker, а Java-приложение — на компьютере. База доступна на `127.0.0.1:5437`. Приложение создаёт таблицу `documents` при первом запуске. Именованный том сохраняет записи при остановке контейнера. Для остановки используйте `docker compose stop db`.
+PostgreSQL 17 запускается в Docker, а Java-приложение — на компьютере. База доступна на `127.0.0.1:5437`. Hibernate создаёт таблицу `documents` по JPA-сущности при первом запуске. Именованный том сохраняет записи при остановке контейнера. Для остановки используйте `docker compose stop db`.
+
+Значения по умолчанию находятся в [application.properties](src/main/resources/application.properties) и входят в JAR. Чтобы изменить настройки без пересборки, положите файл `application.properties` в рабочий каталог, из которого запускаете приложение. В локальном файле достаточно указать изменённые ключи. Для полного JDBC-адреса задайте `db.url`. Переменные окружения имеют приоритет.
 
 | Переменная среды | По умолчанию | Назначение |
 | --- | --- | --- |
@@ -36,12 +38,14 @@ PostgreSQL 17 запускается в Docker, а Java-приложение —
 
 ## Код и проверки
 
-- Модели, порядок реквизитов и проверка ввода находятся в `document`. В `document.service` описаны операции реестра, в `document.persistence` — работа с PostgreSQL через JDBC, в `document.transfer` — формат переноса.
+[Как работает программа](docs/README.md) — архитектура, PostgreSQL, формат файла и схемы действий.
+
+- Модели, порядок реквизитов и проверка ввода находятся в `document`. В `document.service` описаны операции реестра, в `document.persistence` — работа с PostgreSQL через Hibernate ORM, в `document.transfer` — формат переноса.
 - Пакет `ui` содержит главное окно и диалоги. Таблица и область просмотра растягиваются при изменении размеров окна. В форме создания поля расширяются вместе с окном.
 - Тесты интеграции создают случайную отдельную схему PostgreSQL для каждого сценария и удаляют её после проверки. Пользователю БД нужны права на создание схем. Unit-тесты можно запустить без Docker.
 
 ```bash
-./mvnw -Dtest=DocumentInputTest test
+./mvnw -Dtest=DocumentInputTest,DocumentPresentationTest test
 ./mvnw --batch-mode --no-transfer-progress clean verify
 docker compose config --quiet
 ```

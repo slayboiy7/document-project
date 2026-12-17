@@ -1,19 +1,12 @@
 package ru.documents.register.ui;
 
 import ru.documents.register.document.DocumentType;
-import ru.documents.register.document.persistence.StoredDocument;
+import ru.documents.register.document.StoredDocument;
 import ru.documents.register.document.service.DocumentService;
 
 import javax.swing.*;
 import javax.swing.filechooser.FileNameExtensionFilter;
-import javax.swing.border.Border;
-import javax.swing.table.DefaultTableCellRenderer;
-import javax.swing.table.TableCellRenderer;
 import java.awt.*;
-import java.awt.event.ActionEvent;
-import java.awt.event.KeyEvent;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
 import java.io.File;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -22,46 +15,9 @@ import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 
 public final class RegisterFrame extends JFrame {
-    private static final Border CELL_PADDING = BorderFactory.createEmptyBorder(0, 12, 0, 12);
-    private static final Border FOCUSED_CELL = BorderFactory.createCompoundBorder(
-            BorderFactory.createLineBorder(Theme.BLUE), BorderFactory.createEmptyBorder(0, 11, 0, 11));
-
     private final DocumentService service;
     private final RegisterTableModel model = new RegisterTableModel();
-    private final JTable table = new JTable(model) {
-        @Override
-        public void changeSelection(int row, int column, boolean toggle, boolean extend) {
-            if (column == 0 && getSelectedRow() >= 0 && EventQueue.getCurrentEvent() instanceof MouseEvent) {
-                return;
-            }
-            super.changeSelection(row, column, toggle, extend);
-        }
-
-        @Override
-        public Component prepareRenderer(TableCellRenderer renderer, int row, int column) {
-            Component cell = super.prepareRenderer(renderer, row, column);
-            cell.setBackground(isRowSelected(row) ? Theme.SELECTED : Theme.SURFACE);
-            if (cell instanceof JLabel label) {
-                label.setBorder(hasFocus() && getSelectedRow() == row && column == 1
-                        ? FOCUSED_CELL : CELL_PADDING);
-            }
-            return cell;
-        }
-
-        @Override
-        public JToolTip createToolTip() {
-            JToolTip tooltip = super.createToolTip();
-            tooltip.putClientProperty("html.disable", true);
-            return tooltip;
-        }
-
-        @Override
-        public String getToolTipText(MouseEvent event) {
-            int row = rowAtPoint(event.getPoint());
-            int column = columnAtPoint(event.getPoint());
-            return row >= 0 && column > 0 ? (String) getValueAt(row, column) : null;
-        }
-    };
+    private final RegisterTable table = new RegisterTable(model, this::showCurrent);
     private final JLabel count = Theme.label("", 13, Font.PLAIN, Theme.MUTED);
     private final JLabel status = Theme.label(" ", 13, Font.PLAIN, Theme.MUTED);
     private final JButton load = Theme.action("Загрузить из файла", Theme.NAV_ACTION, Theme.NAV_TEXT, Theme.NAV_ACTION);
@@ -82,7 +38,6 @@ public final class RegisterFrame extends JFrame {
         setMinimumSize(new Dimension(880, 560));
         setSize(1100, 708);
         setLocationRelativeTo(null);
-        configureTable();
 
         var content = new JPanel(new BorderLayout());
         content.add(sidebar(), BorderLayout.WEST);
@@ -97,7 +52,7 @@ public final class RegisterFrame extends JFrame {
         table.getSelectionModel().addListSelectionListener(event -> refreshControls());
         model.load(entries);
         if (!entries.isEmpty()) {
-            selectRow(0);
+            table.selectRow(0);
         }
         refreshControls();
     }
@@ -223,85 +178,8 @@ public final class RegisterFrame extends JFrame {
         return panel;
     }
 
-    private void configureTable() {
-        table.getAccessibleContext().setAccessibleName("Документы в реестре");
-        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        table.setRowHeight(40);
-        table.setFont(Theme.font(14, Font.PLAIN));
-        table.setForeground(Theme.INK);
-        table.setGridColor(Theme.LINE);
-        table.setShowVerticalLines(false);
-        table.setSelectionBackground(Theme.SELECTED);
-        table.setSelectionForeground(Theme.INK);
-        table.setFillsViewportHeight(true);
-        var header = table.getTableHeader();
-        header.setReorderingAllowed(false);
-        var headerBorder = BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 0, 1, 0, Theme.LINE), CELL_PADDING);
-        var headerRenderer = new DefaultTableCellRenderer() {
-            @Override
-            public Component getTableCellRendererComponent(JTable source, Object value, boolean selected,
-                                                           boolean focused, int row, int column) {
-                super.getTableCellRendererComponent(source, value, selected, focused, row, column);
-                setFont(Theme.font(12, Font.BOLD));
-                setForeground(Theme.MUTED);
-                setBackground(Theme.BACKGROUND);
-                setHorizontalAlignment(column == 3 ? SwingConstants.RIGHT : SwingConstants.LEFT);
-                setBorder(headerBorder);
-                return this;
-            }
-        };
-        header.setDefaultRenderer(headerRenderer);
-        header.setPreferredSize(new Dimension(header.getPreferredSize().width, 33));
-        var columns = table.getColumnModel();
-        columns.getColumn(0).setMinWidth(76);
-        columns.getColumn(0).setMaxWidth(84);
-        columns.getColumn(1).setPreferredWidth(380);
-        columns.getColumn(2).setPreferredWidth(140);
-        columns.getColumn(3).setPreferredWidth(122);
-        var textRenderer = new DefaultTableCellRenderer();
-        textRenderer.putClientProperty("html.disable", true);
-        table.setDefaultRenderer(String.class, textRenderer);
-        var amountRenderer = new DefaultTableCellRenderer();
-        amountRenderer.setHorizontalAlignment(SwingConstants.RIGHT);
-        columns.getColumn(3).setCellRenderer(amountRenderer);
-
-        table.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent event) {
-                if (SwingUtilities.isLeftMouseButton(event) && event.getClickCount() == 2
-                        && table.rowAtPoint(event.getPoint()) >= 0 && table.columnAtPoint(event.getPoint()) > 0) {
-                    showCurrent();
-                }
-            }
-        });
-        bindTableKey(KeyEvent.VK_ENTER, "viewDocument", this::showCurrent);
-        bindTableKey(KeyEvent.VK_SPACE, "markDocument", () -> {
-            int row = table.getSelectedRow();
-            if (row >= 0 && !busy) {
-                finishEditing();
-                model.setValueAt(!Boolean.TRUE.equals(model.getValueAt(row, 0)), row, 0);
-            }
-        });
-    }
-
-    private void bindTableKey(int key, String name, Runnable operation) {
-        table.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(KeyStroke.getKeyStroke(key, 0), name);
-        table.getActionMap().put(name, new AbstractAction() {
-            @Override
-            public void actionPerformed(ActionEvent event) {
-                operation.run();
-            }
-        });
-    }
-
-    private StoredDocument current() {
-        int row = table.getSelectedRow();
-        return row < 0 || row >= model.getRowCount() ? null : model.row(row);
-    }
-
     private void showCurrent() {
-        var selected = current();
+        var selected = table.current();
         if (selected != null && !busy) {
             DocumentDialogs.view(this, selected.document());
         }
@@ -315,7 +193,7 @@ public final class RegisterFrame extends JFrame {
     }
 
     private void saveCurrent() {
-        var selected = current();
+        var selected = table.current();
         if (selected == null) {
             return;
         }
@@ -350,13 +228,13 @@ public final class RegisterFrame extends JFrame {
     }
 
     private void deleteChecked() {
-        finishEditing();
+        table.finishEditing();
         var ids = model.checked();
         if (ids.isEmpty() || !confirm("Удалить отмеченные документы (" + ids.size() + ")?",
                 "Удаление документов", "Удалить")) {
             return;
         }
-        var previous = current();
+        var previous = table.current();
         int previousIndex = table.getSelectedRow();
         runOperation("Удаляем документы…", () -> service.delete(ids), removed -> {
             model.remove(ids);
@@ -370,7 +248,7 @@ public final class RegisterFrame extends JFrame {
                         }
                     }
                 }
-                selectRow(next);
+                table.selectRow(next);
             }
             status.setText("Удалено: " + removed + ".");
         });
@@ -384,18 +262,7 @@ public final class RegisterFrame extends JFrame {
 
     private void append(StoredDocument stored) {
         model.append(stored);
-        selectRow(model.getRowCount() - 1);
-    }
-
-    private void selectRow(int row) {
-        table.getSelectionModel().setSelectionInterval(row, row);
-        table.scrollRectToVisible(table.getCellRect(row, 1, true));
-    }
-
-    private void finishEditing() {
-        if (table.isEditing()) {
-            table.getCellEditor().stopCellEditing();
-        }
+        table.selectRow(model.getRowCount() - 1);
     }
 
     private <T> void runOperation(String working, Callable<T> operation, Consumer<T> success) {
@@ -417,7 +284,7 @@ public final class RegisterFrame extends JFrame {
         count.setText("%d %s%s".formatted(total, pluralDocuments(total),
                 marked > 0 ? "   •   Отмечено: " + marked : ""));
         contentCards.show(listContent, total > 0 ? "rows" : "empty");
-        boolean hasCurrent = current() != null;
+        boolean hasCurrent = table.current() != null;
         table.setEnabled(!busy);
         exit.setEnabled(!busy);
         setDefaultCloseOperation(busy ? WindowConstants.DO_NOTHING_ON_CLOSE : WindowConstants.DISPOSE_ON_CLOSE);

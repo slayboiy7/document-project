@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -11,6 +12,8 @@ import java.util.regex.Pattern;
 import static ru.documents.register.document.DocumentField.*;
 
 public final class DocumentInput {
+    private static final DateTimeFormatter DOTTED_DATE = DateTimeFormatter.ofPattern("dd.MM.uuuu")
+            .withResolverStyle(ResolverStyle.STRICT);
     private static final Pattern DECIMAL = Pattern.compile("[+-]?(?:[0-9]+(?:[.,][0-9]*)?|[.,][0-9]+)");
     private static final int TEXT_LIMIT = 2048;
     private static final int DECIMAL_LIMIT = 128;
@@ -59,7 +62,7 @@ public final class DocumentInput {
 
     private static LocalDate parseDate(String text) {
         try {
-            DateTimeFormatter formatter = text.contains(".") ? Document.DISPLAY_DATE : DateTimeFormatter.ISO_LOCAL_DATE;
+            DateTimeFormatter formatter = text.contains(".") ? DOTTED_DATE : DateTimeFormatter.ISO_LOCAL_DATE;
             LocalDate date = LocalDate.parse(text, formatter);
             if (date.getYear() > 0 && date.getYear() <= 9999) {
                 return date;

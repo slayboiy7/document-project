@@ -2,14 +2,8 @@ package ru.documents.register.document;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.time.format.ResolverStyle;
-import java.util.stream.Collectors;
 
 public sealed interface Document permits Document.Invoice, Document.Payment, Document.PaymentRequest {
-    DateTimeFormatter DISPLAY_DATE = DateTimeFormatter.ofPattern("dd.MM.uuuu")
-            .withResolverStyle(ResolverStyle.STRICT);
-
     Header header();
 
     DocumentType type();
@@ -23,26 +17,6 @@ public sealed interface Document permits Document.Invoice, Document.Payment, Doc
             case USER -> header().user();
             case AMOUNT -> header().amount();
             default -> additionalValue(field);
-        };
-    }
-
-    default String name() {
-        return "%s от %s номер %s".formatted(type().label(), header().date().format(DISPLAY_DATE),
-                header().number());
-    }
-
-    default String memo() {
-        return type().fields().stream()
-                .map(field -> field.label() + ": " + displayValue(field))
-                .collect(Collectors.joining("\n"));
-    }
-
-    default String displayValue(DocumentField field) {
-        return switch (value(field)) {
-            case LocalDate date -> date.format(DISPLAY_DATE);
-            case BigDecimal decimal -> decimal.toPlainString();
-            case Object text -> text.toString();
-            case null -> "";
         };
     }
 

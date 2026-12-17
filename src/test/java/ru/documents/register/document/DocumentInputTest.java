@@ -69,25 +69,11 @@ class DocumentInputTest {
     }
 
     @Test
-    void namesAndDisplaysTheDocumentUsingItsOwnProperties() {
-        var payment = DocumentInput.parse(PAYMENT, DocumentSamples.values(PAYMENT));
-        assertEquals("Платёжка от 13.07.2008 номер К45", payment.name());
-        var lines = payment.memo().lines().toList();
-        assertEquals(5, lines.size());
-        assertTrue(lines.contains("Номер: К45"));
-        assertTrue(lines.contains("Дата: 13.07.2008"));
-        assertTrue(lines.contains("Пользователь: Самоделкин"));
-        assertTrue(lines.contains("Сотрудник: Умельцев"));
-        assertTrue(lines.stream().anyMatch(line -> line.startsWith("Сумма: ")));
-
+    void parsesNumericRequisitesSpecificToDocumentTypes() {
         var invoice = DocumentInput.parse(INVOICE, DocumentSamples.values(INVOICE));
-        assertEquals("Накладная от 13.07.2008 номер К45", invoice.name());
         assertEquals(new BigDecimal("2.5"), invoice.value(QUANTITY));
-        assertTrue(invoice.memo().lines().anyMatch(line -> line.startsWith("Товар: Кабель")));
 
         var request = DocumentInput.parse(PAYMENT_REQUEST, DocumentSamples.values(PAYMENT_REQUEST));
-        assertEquals("Заявка на оплату от 13.07.2008 номер К45", request.name());
         assertEquals(BigDecimal.ZERO, request.value(COMMISSION));
-        assertTrue(request.memo().lines().anyMatch(line -> line.startsWith("Контрагент: ООО Вектор")));
     }
 }

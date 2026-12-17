@@ -4,6 +4,7 @@ import ru.documents.register.document.Document;
 import ru.documents.register.document.DocumentField;
 import ru.documents.register.document.DocumentType;
 import ru.documents.register.document.DocumentInput;
+import ru.documents.register.document.service.DocumentFile;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -17,10 +18,11 @@ import java.nio.file.StandardCopyOption;
 import java.util.EnumMap;
 import java.util.Iterator;
 
-public final class DocumentTextFile {
+public final class DocumentTextFile implements DocumentFile {
     private static final String HEADER = "DOCUMENT-REGISTER 1";
     private static final int MAX_BYTES = 64 * 1024;
 
+    @Override
     public Document read(Path file) throws IOException {
         byte[] bytes;
         try (var input = Files.newInputStream(file)) {
@@ -69,6 +71,7 @@ public final class DocumentTextFile {
         throw new IOException("В файле отсутствует ожидаемая строка " + key + ".");
     }
 
+    @Override
     public void write(Path file, Document document) throws IOException {
         var text = new StringBuilder(HEADER).append('\n')
                 .append("TYPE=").append(document.type().name()).append('\n');
