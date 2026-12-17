@@ -1,0 +1,21 @@
+name: documents-register
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: documents
+      POSTGRES_USER: ${DOCUMENTS_DB_USER:-documents}
+      POSTGRES_PASSWORD: ${DOCUMENTS_DB_PASSWORD:-documents-local}
+    ports:
+      - "127.0.0.1:${DOCUMENTS_DB_PORT:-5437}:5432"
+    volumes:
+      - documents-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  documents-data:
