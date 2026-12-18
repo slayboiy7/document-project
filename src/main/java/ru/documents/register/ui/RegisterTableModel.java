@@ -8,8 +8,11 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 final class RegisterTableModel extends AbstractTableModel {
+    private static final Logger LOG = Logger.getLogger(RegisterTableModel.class.getName());
     private static final String[] COLUMNS = {"Отметка", "Наименование", "Пользователь", "Сумма"};
     private final List<StoredDocument> rows = new ArrayList<>();
     private final Set<Long> checked = new HashSet<>();
@@ -81,10 +84,10 @@ final class RegisterTableModel extends AbstractTableModel {
     @Override
     public void setValueAt(Object value, int row, int column) {
         long id = rows.get(row).id();
-        if (Boolean.TRUE.equals(value)) {
-            checked.add(id);
-        } else {
-            checked.remove(id);
+        boolean marked = Boolean.TRUE.equals(value);
+        boolean changed = marked ? checked.add(id) : checked.remove(id);
+        if (changed) {
+            LOG.log(Level.INFO, marked ? "Документ отмечен. ID: {0}." : "Отметка снята. ID: {0}.", id);
         }
         fireTableCellUpdated(row, column);
     }

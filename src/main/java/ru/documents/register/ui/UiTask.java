@@ -11,11 +11,11 @@ import java.util.function.Consumer;
 final class UiTask {
     private UiTask() {}
 
-    static <T> void run(Component owner, Callable<T> operation, Consumer<T> success, Runnable finished) {
-        run(owner, operation, success, finished, null);
+    static <T> void run(Component owner, String action, Callable<T> operation, Consumer<T> success, Runnable finished) {
+        run(owner, action, operation, success, finished, null);
     }
 
-    static <T> void run(Component owner, Callable<T> operation, Consumer<T> success, Runnable finished,
+    static <T> void run(Component owner, String action, Callable<T> operation, Consumer<T> success, Runnable finished,
                         Consumer<String> validationMessage) {
         new SwingWorker<T, Void>() {
             @Override
@@ -37,7 +37,7 @@ final class UiTask {
                 }
 
                 if (failure != null) {
-                    GlobalExceptionHandler.handle(owner, failure, validationMessage);
+                    GlobalExceptionHandler.handle(owner, action, failure, validationMessage);
                 }
             }
         }.execute();

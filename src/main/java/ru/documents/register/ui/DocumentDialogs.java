@@ -10,14 +10,21 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.time.LocalDate;
 import java.util.EnumMap;
 import java.util.function.Consumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 final class DocumentDialogs {
+    private static final Logger LOG = Logger.getLogger(DocumentDialogs.class.getName());
+
     private DocumentDialogs() {}
 
     static void create(JFrame owner, DocumentType type, DocumentService service, Consumer<StoredDocument> onCreated) {
+        LOG.log(Level.INFO, "Открыта форма создания документа. Тип: {0}.", type.name());
         var dialog = new JDialog(owner, "Новый документ", true);
         var body = body();
         var title = heading(type.label(), "Все поля обязательны.");
@@ -54,7 +61,19 @@ final class DocumentDialogs {
 
         var create = Theme.action("Создать", Theme.BLUE, Color.WHITE, Theme.BLUE);
         var cancel = Theme.action("Отмена", Theme.SURFACE, Theme.INK, Theme.LINE);
-        cancel.addActionListener(event -> dialog.dispose());
+        Runnable logCancellation = () -> LOG.log(Level.INFO, "Создание документа отменено. Тип: {0}.", type.name());
+        cancel.addActionListener(event -> {
+            logCancellation.run();
+            dialog.dispose();
+        });
+        dialog.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent event) {
+                if (cancel.isEnabled()) {
+                    logCancellation.run();
+                }
+            }
+        });
         var error = new JTextArea(2, 1);
         error.setEditable(false);
         error.setFocusable(false);
@@ -70,6 +89,7 @@ final class DocumentDialogs {
         body.add(footer, BorderLayout.SOUTH);
 
         create.addActionListener(event -> {
+            LOG.log(Level.INFO, "Запрошено создание документа. Тип: {0}.", type.name());
             var input = new EnumMap<DocumentField, String>(DocumentField.class);
             fields.forEach((field, component) -> input.put(field, component.getText()));
             error.setText("Добавляем документ…");
@@ -77,7 +97,8 @@ final class DocumentDialogs {
             cancel.setEnabled(false);
             fields.values().forEach(field -> field.setEnabled(false));
             dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
-            UiTask.run(dialog, () -> service.create(type, input), stored -> {
+            UiTask.run(dialog, "создание документа (" + type.name() + ")", () -> service.create(type, input), stored -> {
+                LOG.log(Level.INFO, "Документ создан. Тип: {0}, ID: {1}.", new Object[]{type.name(), stored.id()});
                 onCreated.accept(stored);
                 dialog.dispose();
             }, () -> {
@@ -91,7 +112,7 @@ final class DocumentDialogs {
 
         show(dialog, body, create, () -> {
             if (cancel.isEnabled()) {
-                dialog.dispose();
+                cancel.doClick(0);
             }
         }, 548, type.fields().size() > 5 ? 500 : 442);
     }

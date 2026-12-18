@@ -1,6 +1,7 @@
 package ru.documents.register;
 
 import org.hibernate.SessionFactory;
+import ru.documents.register.document.StoredDocument;
 import ru.documents.register.document.persistence.HibernateConfiguration;
 import ru.documents.register.document.persistence.HibernateDocumentRepository;
 import ru.documents.register.document.service.DocumentService;
@@ -15,8 +16,13 @@ import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.sql.DriverManager;
+import java.util.List;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public final class DocumentsApplication {
+    private static final Logger LOG = Logger.getLogger(DocumentsApplication.class.getName());
+
     private DocumentsApplication() {}
 
     public static void main(String[] args) throws IOException, InterruptedException, InvocationTargetException {
@@ -25,6 +31,7 @@ public final class DocumentsApplication {
             return;
         }
         GlobalExceptionHandler.install();
+        LOG.info("Запуск реестра документов.");
 
         var settings = DatabaseSettings.load();
         DriverManager.setLoginTimeout(settings.loginTimeoutSeconds());
@@ -39,21 +46,25 @@ public final class DocumentsApplication {
             var documentFile = new DocumentTextFile();
             var service = new DocumentService(repository, documentFile);
             var entries = service.list();
-            SwingUtilities.invokeAndWait(() -> {
-                var window = new RegisterFrame(service, entries);
-                window.addWindowListener(new WindowAdapter() {
-                    @Override
-                    public void windowClosed(WindowEvent event) {
-                        sessions.close();
-                    }
-                });
-                window.setVisible(true);
-            });
+            SwingUtilities.invokeAndWait(() -> showRegisterWindow(sessions, service, entries));
             opened = true;
         } finally {
             if (!opened) {
                 sessions.close();
             }
         }
+    }
+
+    private static void showRegisterWindow(SessionFactory sessions, DocumentService service, List<StoredDocument> entries) {
+        var window = new RegisterFrame(service, entries);
+        window.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosed(WindowEvent event) {
+                sessions.close();
+                LOG.info("Реестр документов закрыт.");
+            }
+        });
+        window.setVisible(true);
+        LOG.log(Level.INFO, "Реестр открыт. Записей: {0}.", entries.size());
     }
 }

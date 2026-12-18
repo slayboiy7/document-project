@@ -13,8 +13,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public final class RegisterFrame extends JFrame {
+    private static final Logger LOG = Logger.getLogger(RegisterFrame.class.getName());
+
     private final DocumentService service;
     private final RegisterTableModel model = new RegisterTableModel();
     private final RegisterTable table = new RegisterTable(model, this::showCurrent);
@@ -76,8 +80,10 @@ public final class RegisterFrame extends JFrame {
         addSidebarButton(panel, save);
         panel.add(Box.createVerticalGlue());
 
-        exit.addActionListener(event -> dispatchEvent(new java.awt.event.WindowEvent(this,
-                java.awt.event.WindowEvent.WINDOW_CLOSING)));
+        exit.addActionListener(event -> {
+            LOG.info("Запрошен выход из реестра.");
+            dispatchEvent(new java.awt.event.WindowEvent(this, java.awt.event.WindowEvent.WINDOW_CLOSING));
+        });
         addSidebarButton(panel, exit);
         return panel;
     }
@@ -181,7 +187,9 @@ public final class RegisterFrame extends JFrame {
     private void showCurrent() {
         var selected = table.current();
         if (selected != null && !busy) {
+            LOG.log(Level.INFO, "Открыт просмотр документа. ID: {0}.", selected.id());
             DocumentDialogs.view(this, selected.document());
+            LOG.log(Level.INFO, "Просмотр документа закрыт. ID: {0}.", selected.id());
         }
     }
 
@@ -197,32 +205,40 @@ public final class RegisterFrame extends JFrame {
         if (selected == null) {
             return;
         }
+        LOG.log(Level.INFO, "Запрошен экспорт документа. ID: {0}.", selected.id());
         var chooser = fileChooser("Сохранить документ");
         String number = selected.document().header().number().replaceAll("[^\\p{L}\\p{N}._-]", "_");
         String fileName = number.substring(0, Math.min(60, number.length()));
         chooser.setSelectedFile(new File(chooser.getCurrentDirectory(), "Документ-" + fileName + ".txt"));
-        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
+        if (!fileSelected(chooser.showSaveDialog(this), "Экспорт")) {
             return;
         }
         lastDirectory = chooser.getCurrentDirectory();
         var file = chooser.getSelectedFile().toPath();
         if (Files.exists(file) && !confirm("Файл уже существует. Заменить его?", "Сохранить документ", "Заменить")) {
+            LOG.info("Экспорт отменён при подтверждении замены файла.");
             return;
         }
-        runOperation("Сохраняем документ…", () -> {
+        runOperation("экспорт документа", "Сохраняем документ…", () -> {
             service.exportFile(selected.id(), file);
             return file.getFileName();
-        }, name -> status.setText("Сохранено в «" + name + "»."));
+        }, name -> {
+            LOG.log(Level.INFO, "Документ экспортирован. ID: {0}.", selected.id());
+            status.setText("Сохранено в «" + name + "».");
+        });
     }
 
     private void importDocument() {
+        LOG.info("Запрошен импорт документа.");
         var chooser = fileChooser("Загрузить документ");
-        if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
+        if (!fileSelected(chooser.showOpenDialog(this), "Импорт")) {
             return;
         }
         lastDirectory = chooser.getCurrentDirectory();
-        runOperation("Загружаем документ…", () -> service.importFile(chooser.getSelectedFile().toPath()), stored -> {
+        runOperation("импорт документа", "Загружаем документ…", () -> service.importFile(chooser.getSelectedFile().toPath()), stored -> {
             append(stored);
+            LOG.log(Level.INFO, "Документ импортирован. Тип: {0}, ID: {1}.",
+                    new Object[]{stored.document().type().name(), stored.id()});
             status.setText("Документ загружен из файла.");
         });
     }
@@ -230,13 +246,17 @@ public final class RegisterFrame extends JFrame {
     private void deleteChecked() {
         table.finishEditing();
         var ids = model.checked();
-        if (ids.isEmpty() || !confirm("Удалить отмеченные документы (" + ids.size() + ")?",
-                "Удаление документов", "Удалить")) {
+        if (ids.isEmpty()) {
+            return;
+        }
+        LOG.log(Level.INFO, "Запрошено удаление документов. Отмечено: {0}.", ids.size());
+        if (!confirm("Удалить отмеченные документы (" + ids.size() + ")?", "Удаление документов", "Удалить")) {
+            LOG.info("Удаление документов отменено.");
             return;
         }
         var previous = table.current();
         int previousIndex = table.getSelectedRow();
-        runOperation("Удаляем документы…", () -> service.delete(ids), removed -> {
+        runOperation("удаление документов", "Удаляем документы…", () -> service.delete(ids), removed -> {
             model.remove(ids);
             if (model.getRowCount() > 0) {
                 int next = Math.clamp(previousIndex, 0, model.getRowCount() - 1);
@@ -250,8 +270,21 @@ public final class RegisterFrame extends JFrame {
                 }
                 table.selectRow(next);
             }
+            LOG.log(Level.INFO, "Документы удалены. Количество: {0}.", removed);
             status.setText("Удалено: " + removed + ".");
         });
+    }
+
+    private boolean fileSelected(int result, String action) {
+        if (result == JFileChooser.APPROVE_OPTION) {
+            return true;
+        }
+        if (result == JFileChooser.ERROR_OPTION) {
+            LOG.log(Level.WARNING, "{0}: ошибка диалога выбора файла.", action);
+        } else {
+            LOG.log(Level.INFO, "{0} отменён в диалоге выбора файла.", action);
+        }
+        return false;
     }
 
     private boolean confirm(String message, String title, String action) {
@@ -265,11 +298,11 @@ public final class RegisterFrame extends JFrame {
         table.selectRow(model.getRowCount() - 1);
     }
 
-    private <T> void runOperation(String working, Callable<T> operation, Consumer<T> success) {
+    private <T> void runOperation(String action, String working, Callable<T> operation, Consumer<T> success) {
         busy = true;
         status.setText(working);
         refreshControls();
-        UiTask.run(this, operation, success, () -> {
+        UiTask.run(this, action, operation, success, () -> {
             busy = false;
             if (working.equals(status.getText())) {
                 status.setText("Операция не завершена.");

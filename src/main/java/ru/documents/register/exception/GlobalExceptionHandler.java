@@ -20,21 +20,17 @@ public final class GlobalExceptionHandler {
     private GlobalExceptionHandler() {}
 
     public static void install() {
-        Thread.setDefaultUncaughtExceptionHandler((thread, failure) -> handle(null, failure));
+        Thread.setDefaultUncaughtExceptionHandler((thread, failure) -> handle(null, "работа приложения", failure, null));
     }
 
-    public static void handle(Component owner, Throwable failure) {
-        handle(owner, failure, null);
-    }
-
-    public static void handle(Component owner, Throwable failure, Consumer<String> validationMessage) {
+    public static void handle(Component owner, String action, Throwable failure, Consumer<String> validationMessage) {
         Throwable cause = unwrap(failure);
         if (!SwingUtilities.isEventDispatchThread()) {
-            SwingUtilities.invokeLater(() -> handle(owner, cause, validationMessage));
+            SwingUtilities.invokeLater(() -> handle(owner, action, cause, validationMessage));
             return;
         }
 
-        String message = messageFor(cause);
+        String message = messageFor(action, cause);
         if (cause instanceof IllegalArgumentException && validationMessage != null) {
             validationMessage.accept(message);
             return;
@@ -54,17 +50,27 @@ public final class GlobalExceptionHandler {
         return failure;
     }
 
-    private static String messageFor(Throwable failure) {
+    private static String messageFor(String action, Throwable failure) {
+        String context = "Ошибка операции «" + action + "»";
         return switch (failure) {
             case DocumentStorageException ex -> {
-                LOG.log(Level.WARNING, ex.getMessage(), ex);
+                LOG.log(Level.WARNING, context, ex);
                 yield ex.getMessage();
             }
-            case IllegalArgumentException ex -> ex.getMessage();
-            case NoSuchElementException ex -> ex.getMessage();
-            case IOException ex -> "Ошибка файла. " + ex.getMessage();
+            case IllegalArgumentException ex -> {
+                LOG.log(Level.WARNING, "{0}. Неверные данные.", context);
+                yield ex.getMessage();
+            }
+            case NoSuchElementException ex -> {
+                LOG.log(Level.WARNING, "{0}. Документ не найден.", context);
+                yield ex.getMessage();
+            }
+            case IOException ex -> {
+                LOG.log(Level.WARNING, "{0}. Ошибка чтения или записи файла.", context);
+                yield "Ошибка файла. " + ex.getMessage();
+            }
             default -> {
-                LOG.log(Level.SEVERE, "Ошибка приложения", failure);
+                LOG.log(Level.SEVERE, context, failure);
                 yield "Не удалось выполнить операцию.";
             }
         };
